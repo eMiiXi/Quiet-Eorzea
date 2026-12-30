@@ -3,6 +3,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Configuration;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.Command;
+using Dalamud.Game.Config;
 using Dalamud.Hooking;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
@@ -27,6 +28,7 @@ public sealed class Config : IPluginConfiguration
     public bool MuteAmbient;
     public bool MuteHousingItems;
     public bool MuteOutdoor;
+    public bool? AmbientMuteBefore;   // the game setting to put back
     public List<string> OutdoorRules = new();
     public List<string> HousingRules = new();
     public List<string> AmbientRules = new();
@@ -55,6 +57,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private readonly IFramework framework;
     private readonly IPluginLog log;
     private readonly ICondition condition;
+    private readonly IGameConfig gameConfig;
     private readonly Config config;
     private readonly Hook<PlayDelegate> playHook;
     private readonly Hook<ClipDelegate> clipHook;
@@ -83,9 +86,10 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private string search = "";
 
     public Plugin(IDalamudPluginInterface pi, ICommandManager commands, IFramework framework,
-                  IGameInteropProvider interop, IPluginLog log, ICondition condition)
+                  IGameInteropProvider interop, IPluginLog log, ICondition condition, IGameConfig gameConfig)
     {
         this.condition = condition;
+        this.gameConfig = gameConfig;
         (this.pi, this.commands, this.framework, this.log) = (pi, commands, framework, log);
         config = pi.GetPluginConfig() as Config ?? new Config();
         if (config.Version < 3)
@@ -115,7 +119,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         framework.Update -= OnUpdate;
         playHook.Dispose();
         clipHook.Dispose();
-        framework.RunOnFrameworkThread(() => { RestoreBgm(); Sweep(true); });
+        framework.RunOnFrameworkThread(() => { RestoreBgm(); Sweep(true); ApplyAmbient(false); });
     }
 
     private void Show() => open = true;
@@ -145,11 +149,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
             if (craft && (Defaults.Any(Hit) || config.CraftRules.Any(Hit))) return true;
             if ((config.MuteCrystals || config.MuteAmbient) && Hit(Crystal)) return true;
             if (config.MuteAmbient && config.AmbientRules.Any(Hit)) return true;
-            // Scenery and zone sounds: wind, birds, water and the like.
-            if (config.MuteOutdoor && (((file.StartsWith("bg/", StringComparison.OrdinalIgnoreCase) ||
-                    file.StartsWith("bgcommon/sound/", StringComparison.OrdinalIgnoreCase) ||
-                    file.StartsWith("sound/zone/", StringComparison.OrdinalIgnoreCase)) &&
-                    !file.Contains(Crystal, StringComparison.OrdinalIgnoreCase)) || config.OutdoorRules.Any(Hit))) return true;
+            if (config.MuteOutdoor && config.OutdoorRules.Any(Hit)) return true;
             // Placed objects load their sounds from bgcommon/sound, so silence that folder on housing plots.
             if (config.MuteHousingItems && ((inHousing && file.StartsWith("bgcommon/sound/", StringComparison.OrdinalIgnoreCase)
                     && !file.Contains(Crystal, StringComparison.OrdinalIgnoreCase)) || config.HousingRules.Any(Hit))) return true;
@@ -177,6 +177,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
                  condition[ConditionFlag.BoundByDuty95];
         var housing = HousingManager.Instance();
         inHousing = housing != null && (housing->IsInside() || housing->IsOutside());
+        ApplyAmbient(config.MuteOutdoor);
         Sweep(false);
         if (!config.MuteBgm) { RestoreBgm(); return; }
         // Lower scene numbers win. Silencing scene 0 also covers housing and orchestrion music.
@@ -232,6 +233,24 @@ public sealed unsafe class Plugin : IDalamudPlugin
         }
     }
 
+    // Ticks the game's own Ambient Sounds mute, and puts it back afterwards.
+    private void ApplyAmbient(bool mute)
+    {
+        if (!mute && config.AmbientMuteBefore == null) return;
+        if (!gameConfig.TryGet(SystemConfigOption.IsSndEnv, out bool current)) return;
+        if (mute)
+        {
+            if (config.AmbientMuteBefore == null) { config.AmbientMuteBefore = current; Save(); }
+            if (!current) gameConfig.Set(SystemConfigOption.IsSndEnv, true);
+        }
+        else
+        {
+            gameConfig.Set(SystemConfigOption.IsSndEnv, config.AmbientMuteBefore!.Value);
+            config.AmbientMuteBefore = null;
+            Save();
+        }
+    }
+
     private void RestoreBgm()
     {
         if (silencedScene is not { } scene) return;
@@ -272,7 +291,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
                 lock (gate) Rules("Your ambient noises", config.AmbientRules);
                 Toggle("Mute noisy housing items (waterfalls, fountains etc.)", ref config.MuteHousingItems);
                 lock (gate) Rules("Your extra housing noises", config.HousingRules);
-                Toggle("Mute outdoor nature sounds (wind, birds, water)", ref config.MuteOutdoor);
+                Toggle("Mute all world ambience (wind, birds, sea, crowds)", ref config.MuteOutdoor);
                 lock (gate) Rules("Your extra outdoor noises", config.OutdoorRules);
                 ImGui.TextWrapped("Add teleport areas and other noises from the list in Other Sounds.");
             }
@@ -335,7 +354,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
     {
         var bottom = ImGui.GetWindowHeight() - ImGui.GetTextLineHeight() - 10;
         ImGui.SetCursorPosY(Math.Max(ImGui.GetCursorPosY() + 6, bottom));
-        ImGui.TextDisabled("Quiet Eorzea | v0.8 | by Emiix");
+        ImGui.TextDisabled("Quiet Eorzea | v0.9 | by Emiix");
     }
 
     private void Toggle(string label, ref bool value)
