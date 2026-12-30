@@ -1,0 +1,22 @@
+{
+  "Author": "Emiix",
+  "Name": "Quiet Eorzea",
+  "InternalName": "QuietEorzea",
+  "AssemblyVersion": "0.7.0.0",
+  "DalamudApiLevel": 15,
+  "ApplicableVersion": "any",
+  "Punchline": "Mute game BGM, crafting and ambient noises.",
+  "Description": "Mute BGM music without muting BGM in-game to be able to still hear music from other sources/mods. Able to also mute crafting sounds and other annoying sounds with options to filter sounds you want to mute.",
+  "Tags": [
+    "sound",
+    "audio",
+    "mute",
+    "bgm",
+    "music",
+    "crafting",
+    "ambient",
+    "aetheryte",
+    "orchestrion",
+    "quiet"
+  ]
+}
