@@ -2,7 +2,7 @@
   "Author": "Emiix",
   "Name": "Quiet Eorzea",
   "InternalName": "QuietEorzea",
-  "AssemblyVersion": "0.7.0.0",
+  "AssemblyVersion": "0.8.0.0",
   "DalamudApiLevel": 15,
   "ApplicableVersion": "any",
   "Punchline": "Mute game BGM, crafting and ambient noises.",
@@ -18,5 +18,7 @@
     "aetheryte",
     "orchestrion",
     "quiet"
-  ]
+  ],
+  "RepoUrl": "https://github.com/eMiiXi/Quiet-Eorzea",
+  "IconUrl": "https://raw.githubusercontent.com/eMiiXi/Quiet-Eorzea/main/images/icon.png"
 }

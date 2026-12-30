@@ -26,6 +26,8 @@ public sealed class Config : IPluginConfiguration
     public bool MuteCrystals;
     public bool MuteAmbient;
     public bool MuteHousingItems;
+    public bool MuteOutdoor;
+    public List<string> OutdoorRules = new();
     public List<string> HousingRules = new();
     public List<string> AmbientRules = new();
     public bool MuteOther = true;
@@ -143,6 +145,11 @@ public sealed unsafe class Plugin : IDalamudPlugin
             if (craft && (Defaults.Any(Hit) || config.CraftRules.Any(Hit))) return true;
             if ((config.MuteCrystals || config.MuteAmbient) && Hit(Crystal)) return true;
             if (config.MuteAmbient && config.AmbientRules.Any(Hit)) return true;
+            // Scenery and zone sounds: wind, birds, water and the like.
+            if (config.MuteOutdoor && (((file.StartsWith("bg/", StringComparison.OrdinalIgnoreCase) ||
+                    file.StartsWith("bgcommon/sound/", StringComparison.OrdinalIgnoreCase) ||
+                    file.StartsWith("sound/zone/", StringComparison.OrdinalIgnoreCase)) &&
+                    !file.Contains(Crystal, StringComparison.OrdinalIgnoreCase)) || config.OutdoorRules.Any(Hit))) return true;
             // Placed objects load their sounds from bgcommon/sound, so silence that folder on housing plots.
             if (config.MuteHousingItems && ((inHousing && file.StartsWith("bgcommon/sound/", StringComparison.OrdinalIgnoreCase)
                     && !file.Contains(Crystal, StringComparison.OrdinalIgnoreCase)) || config.HousingRules.Any(Hit))) return true;
@@ -265,6 +272,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
                 lock (gate) Rules("Your ambient noises", config.AmbientRules);
                 Toggle("Mute noisy housing items (waterfalls, fountains etc.)", ref config.MuteHousingItems);
                 lock (gate) Rules("Your extra housing noises", config.HousingRules);
+                Toggle("Mute outdoor nature sounds (wind, birds, water)", ref config.MuteOutdoor);
+                lock (gate) Rules("Your extra outdoor noises", config.OutdoorRules);
                 ImGui.TextWrapped("Add teleport areas and other noises from the list in Other Sounds.");
             }
             if (ImGui.CollapsingHeader("Crafting"))
@@ -326,7 +335,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
     {
         var bottom = ImGui.GetWindowHeight() - ImGui.GetTextLineHeight() - 10;
         ImGui.SetCursorPosY(Math.Max(ImGui.GetCursorPosY() + 6, bottom));
-        ImGui.TextDisabled("Quiet Eorzea | v0.7 | by Emiix");
+        ImGui.TextDisabled("Quiet Eorzea | v0.8 | by Emiix");
     }
 
     private void Toggle(string label, ref bool value)
@@ -358,6 +367,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
                 if (ImGui.SmallButton($"Ambient##{r}")) Add(config.AmbientRules, r);
                 ImGui.SameLine();
                 if (ImGui.SmallButton($"Housing##{r}")) Add(config.HousingRules, r);
+                ImGui.SameLine();
+                if (ImGui.SmallButton($"Outdoor##{r}")) Add(config.OutdoorRules, r);
                 ImGui.SameLine();
                 if (ImGui.SmallButton($"Other##{r}")) Add(config.OtherRules, r);
                 ImGui.SameLine();
